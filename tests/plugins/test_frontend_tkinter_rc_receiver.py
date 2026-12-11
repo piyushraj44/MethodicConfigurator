@@ -28,6 +28,7 @@ from ardupilot_methodic_configurator.plugins.data_model_rc_receiver import RCRec
 from ardupilot_methodic_configurator.plugins.frontend_tkinter_rc_receiver import RCReceiverView
 from ardupilot_methodic_configurator.plugins.plugin_constants import PLUGIN_RC_RECEIVER
 from ardupilot_methodic_configurator.plugins.plugin_factory import PluginFactory, PluginModelContext
+from tests.tk_event_helper import generate_event
 
 # pylint: disable=protected-access,redefined-outer-name
 
@@ -182,7 +183,7 @@ def test_status_messages_wrap_with_their_column_and_stay_wrapped_after_telemetry
     WHEN a configure event and then a telemetry refresh occur,
     THEN every status message retains wrapping within the column.
     """
-    receiver_view.input_status.master.event_generate("<Configure>", width=width, height=160)
+    generate_event(receiver_view.input_status.master, "<Configure>", width=width, height=160)
     receiver_view._show_state(RCReceiverState(connected=True, receiver_present=True, failsafe=False))
     for label in (
         receiver_view.input_status,

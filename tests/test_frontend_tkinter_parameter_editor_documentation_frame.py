@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from ardupilot_methodic_configurator.frontend_tkinter_parameter_editor_documentation_frame import DocumentationFrame
+from tests.tk_event_helper import generate_event
 
 # pylint: disable=redefined-outer-name, unused-argument
 
@@ -164,10 +165,10 @@ class TestDocumentationInteractionBehavior:
 
         # Simulate clicking on documentation links
         blog_label = documentation_frame.documentation_labels[documentation_frame.BLOG_LABEL]
-        blog_label.event_generate("<Button-1>")
+        generate_event(blog_label, "<Button-1>")
 
         wiki_label = documentation_frame.documentation_labels[documentation_frame.WIKI_LABEL]
-        wiki_label.event_generate("<Button-1>")
+        generate_event(wiki_label, "<Button-1>")
 
         mock_webbrowser_open.assert_any_call("https://discuss.ardupilot.org/t/methodic-configurator/")
         mock_webbrowser_open.assert_any_call("https://ardupilot.org/copter/docs/configuring-hardware.html")
@@ -208,7 +209,7 @@ class TestDocumentationUpdateBehavior:
         section.update_idletasks()
         blog_label = documentation_frame.documentation_labels[documentation_frame.BLOG_LABEL]
         documentation_frame.auto_open_var.set(True)
-        section.header_label.event_generate("<Button-1>")
+        generate_event(section.header_label, "<Button-1>")
         mock_parameter_editor.get_documentation_frame_title.return_value = "Next step Documentation"
         mock_parameter_editor.get_documentation_text_and_url.side_effect = lambda key: (
             ("100", "") if key == "mandatory" else ("Next step guide", "https://ardupilot.org/next-step")
@@ -221,9 +222,9 @@ class TestDocumentationUpdateBehavior:
         assert section.header_label.cget("text") == "▶ Next step Documentation"
         assert not blog_label.winfo_ismapped()
         assert documentation_frame.get_auto_open_documentation_in_browser()
-        section.header_label.event_generate("<Button-1>")
+        generate_event(section.header_label, "<Button-1>")
         section.update_idletasks()
-        blog_label.event_generate("<Button-1>")
+        generate_event(blog_label, "<Button-1>")
 
         assert documentation_frame.documentation_labels[documentation_frame.BLOG_LABEL] is blog_label
         assert blog_label.winfo_ismapped()

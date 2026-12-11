@@ -76,6 +76,7 @@ from ardupilot_methodic_configurator.plugins.plugin_constants import (
 )
 from ardupilot_methodic_configurator.plugins.plugin_factory import PluginFactory
 from ardupilot_methodic_configurator.plugins.plugin_protocol import PluginPauseReason
+from tests.tk_event_helper import generate_event
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Sequence
@@ -606,6 +607,7 @@ class TestParameterPresenceCheck:
         filename = "01_initial.param"
         filesystem = MagicMock()
         filesystem.file_parameters = {filename: ParDict({"KNOWN_GAIN": Par(1.0), "HIDDEN_GAIN": Par(2.0)})}
+        filesystem.compound_params.return_value = (filesystem.file_parameters[filename], filename)
         filesystem.configuration_steps = {}
         filesystem.forced_parameters = {}
         filesystem.derived_parameters = {}
@@ -1235,14 +1237,14 @@ class TestWindowSizing:
             assert docs.expanded
             assert progress.expanded
 
-            docs.header_label.event_generate("<Button-1>")
+            generate_event(docs.header_label, "<Button-1>")
             root.update_idletasks()
             after_docs_height = editor.parameter_area_container.winfo_height()
             assert after_docs_height > initial_table_height
             assert docs.header_label.winfo_ismapped()
             assert not docs.content_frame.winfo_ismapped()
 
-            progress.header_label.event_generate("<Button-1>")
+            generate_event(progress.header_label, "<Button-1>")
             root.update_idletasks()
             assert editor.parameter_area_container.winfo_height() > after_docs_height
             assert progress.header_label.winfo_ismapped()
@@ -1260,7 +1262,7 @@ class TestWindowSizing:
             assert buttons.winfo_y() + buttons.winfo_height() <= height - 10
 
             for section in (progress, docs):
-                section.header_label.event_generate("<Button-1>")
+                generate_event(section.header_label, "<Button-1>")
             root.update_idletasks()
 
             assert docs.content_frame.winfo_ismapped()
@@ -6051,28 +6053,28 @@ class TestInlineComponentEditorCallbacks:
             else component.add_entry_or_combobox(original, container, path)
         )
         try:
-            widget.event_generate("<FocusOut>")
+            generate_event(widget, "<FocusOut>")
             editor.repopulate_parameter_table.assert_not_called()
 
             if isinstance(widget, ttk.Combobox):
                 widget.current(widget.list_keys.index(str(edited)))
-                widget.event_generate("<<ComboboxSelected>>")
+                generate_event(widget, "<<ComboboxSelected>>")
             else:
                 widget.delete(0, tk.END)
                 widget.insert(0, str(edited))
-            widget.event_generate("<FocusOut>")
+            generate_event(widget, "<FocusOut>")
             editor.repopulate_parameter_table.assert_called_once()
             assert stored["Components"] == component.get_component_data()["Components"]
-            widget.event_generate("<FocusOut>")
+            generate_event(widget, "<FocusOut>")
             editor.repopulate_parameter_table.assert_called_once()
 
             if isinstance(widget, ttk.Combobox):
                 widget.current(widget.list_keys.index(str(original)))
-                widget.event_generate("<<ComboboxSelected>>")
+                generate_event(widget, "<<ComboboxSelected>>")
             else:
                 widget.delete(0, tk.END)
                 widget.insert(0, str(original))
-            widget.event_generate("<FocusOut>")
+            generate_event(widget, "<FocusOut>")
             assert editor.repopulate_parameter_table.call_count == 2
             assert stored["Components"] == data["Components"]
             assert component.entry_widgets[protocol_path].get_selected_key() == "CRSF"

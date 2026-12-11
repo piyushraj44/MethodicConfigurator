@@ -39,6 +39,7 @@ from ardupilot_methodic_configurator.plugins.frontend_tkinter_rc_calibration imp
 )
 from ardupilot_methodic_configurator.plugins.plugin_constants import PLUGIN_RC_CALIBRATION
 from ardupilot_methodic_configurator.plugins.plugin_factory import PluginFactory, PluginModelContext
+from tests.tk_event_helper import generate_event
 
 # pylint: disable=protected-access,redefined-outer-name,too-many-lines
 
@@ -299,7 +300,7 @@ class TestRCChannelBars:
                 channel_bars._value_labels[original_channel],
             ]
             selector.set("300: QuickTune")
-            selector.event_generate("<<ComboboxSelected>>")
+            generate_event(selector, "<<ComboboxSelected>>")
             assert editor.current_step_parameters[f"RC{original_channel}_OPTION"].get_new_value() == 300
 
             editor.current_step_parameters[parameter_name].set_new_value(str(original_channel))
@@ -351,7 +352,7 @@ class TestRCChannelBars:
             assert str(selector.cget("state")) == "readonly"
             assert selector.get() == "300: QuickTune"
             selector.set("0: Disabled")
-            selector.event_generate("<<ComboboxSelected>>")
+            generate_event(selector, "<<ComboboxSelected>>")
             assert parameter.get_new_value() == 0
             assert parameter.change_reason_for_file.count("@manual_override") == 1
             controller.set_param.assert_not_called()
@@ -377,7 +378,7 @@ class TestRCChannelBars:
         try:
             selector = channel_bars._option_selectors[6]
             selector.set("300: QuickTune")
-            selector.event_generate("<<ComboboxSelected>>")
+            generate_event(selector, "<<ComboboxSelected>>")
 
             assert editor.current_step_parameters["RC6_OPTION"].get_new_value() == 300
             assert "upload" in channel_bars._feedback_label.cget("text")
@@ -405,7 +406,7 @@ class TestRCChannelBars:
             assert "RC11_OPTION" not in editor.current_step_parameters
             selector = channel_bars._option_selectors[11]
             selector.set("300: QuickTune")
-            selector.event_generate("<<ComboboxSelected>>")
+            generate_event(selector, "<<ComboboxSelected>>")
 
             assert editor.current_step_parameters["RC11_OPTION"].get_new_value() == 300
             controller.set_param.assert_not_called()
@@ -591,7 +592,7 @@ class TestRCStickPreview:
         before_left = left.coords(left.find_withtag("stick")[0])
         before_right = right.coords(right.find_withtag("stick")[0])
         stick_preview.mode_selector.set("1")
-        stick_preview.mode_selector.event_generate("<<ComboboxSelected>>")
+        generate_event(stick_preview.mode_selector, "<<ComboboxSelected>>")
         assert left.coords(left.find_withtag("stick")[0]) == before_right
         assert right.coords(right.find_withtag("stick")[0]) == before_left
 
@@ -830,7 +831,7 @@ def test_mode_combobox_stages_mapping_and_refreshes_new_values_without_upload(
             "Yaw",
         ]
         view.stick_preview.mode_selector.set("1")
-        view.stick_preview.mode_selector.event_generate("<<ComboboxSelected>>")
+        generate_event(view.stick_preview.mode_selector, "<<ComboboxSelected>>")
         assert editor.current_step_parameters["RCMAP_THROTTLE"].get_new_value() == 2
         assert editor.current_step_parameters["RCMAP_PITCH"].get_new_value() == 3
         assert view.stick_preview._axis_labels[0].cget("text") == "YAW ↔ / PITCH ↕"
@@ -844,7 +845,7 @@ def test_mode_combobox_stages_mapping_and_refreshes_new_values_without_upload(
         assert view.stick_preview._axes["pitch"] == 600
         assert view.stick_preview._axes["throttle"] == 0
         view.stick_preview.mode_selector.set("4")
-        view.stick_preview.mode_selector.event_generate("<<ComboboxSelected>>")
+        generate_event(view.stick_preview.mode_selector, "<<ComboboxSelected>>")
         assert editor.current_step_parameters["RCMAP_ROLL"].get_new_value() == 4
         assert editor.current_step_parameters["RCMAP_YAW"].get_new_value() == 1
         assert view.stick_preview._axis_labels[0].cget("text") == "ROLL ↔ / THROTTLE ↕"
@@ -1017,7 +1018,7 @@ def test_custom_mapping_and_failed_mode_change_do_not_silently_replace_parameter
     try:
         assert preview.mode_selector.get() == "Custom"
         preview.mode_selector.set("1")
-        preview.mode_selector.event_generate("<<ComboboxSelected>>")
+        generate_event(preview.mode_selector, "<<ComboboxSelected>>")
         assert preview.mode_selector.get() == "Custom"
         assert str(preview._mapping_status.cget("foreground")) == "red"
         assert parameter.get_new_value() == 5

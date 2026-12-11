@@ -46,6 +46,7 @@ from ardupilot_methodic_configurator.frontend_tkinter_parameter_editor_table imp
     ParameterEditorTableDialogs,
 )
 from ardupilot_methodic_configurator.frontend_tkinter_show import Tooltip
+from tests.tk_event_helper import generate_event
 
 # pylint: disable=protected-access, redefined-outer-name, too-few-public-methods, too-many-lines
 
@@ -519,7 +520,7 @@ def test_user_can_toggle_all_upload_checkboxes_by_clicking_header(
         variable.set(selected)
 
     for expected_selection in (False, True, False):
-        header.event_generate("<Button-1>")
+        generate_event(header, "<Button-1>")
         assert [variable.get() for variable in table.upload_checkbutton_var.values()] == [expected_selection] * len(params)
 
 
@@ -619,7 +620,7 @@ def test_bulk_upload_choice_survives_filter_change_during_batched_render(
         assert len(table.upload_checkbutton_var) == 2
         header = next(widget for widget in table.view_port.grid_slaves(row=0) if widget.cget("text") == _("Upload"))
         for _click in range(bulk_clicks):
-            header.event_generate("<Button-1>")
+            generate_event(header, "<Button-1>")
         # An individual choice must also survive alongside the bulk choice.
         if individual_edit:
             table.upload_checkbutton_var["P0"].set(bulk_clicks == 1)
@@ -637,7 +638,7 @@ def test_bulk_upload_choice_survives_filter_change_during_batched_render(
         expected_names.symmetric_difference_update({"P0"})
     assert set(table.get_upload_selected_params("advanced")) == expected_names
     header = next(widget for widget in table.view_port.grid_slaves(row=0) if widget.cget("text") == _("Upload"))
-    header.event_generate("<Button-1>")
+    generate_event(header, "<Button-1>")
     assert all(variable.get() is (bulk_clicks == 1) for variable in table.upload_checkbutton_var.values())
 
 
@@ -674,13 +675,13 @@ def test_clicking_upload_header_hides_tooltip_and_cancels_pending_show(
         table.repopulate_table(show_only_differences=False, gui_complexity="advanced")
         header = next(widget for widget in table.view_port.grid_slaves(row=0) if widget.cget("text") == _("Upload"))
         table.view_port.update_idletasks()
-        header.event_generate("<Enter>")
+        generate_event(header, "<Enter>")
 
     tooltip = tooltips[header]
     visible_tooltip = MagicMock()
     tooltip.tooltip = visible_tooltip
     tooltip.schedule_show()
-    header.event_generate("<Button-1>")
+    generate_event(header, "<Button-1>")
 
     visible_tooltip.withdraw.assert_called_once_with()
     visible_tooltip.after.assert_called_once_with(50, visible_tooltip.destroy)
@@ -909,6 +910,7 @@ def test_repopulate_uses_scroll_helper(parameter_editor_table: ParameterEditorTa
     ("scroll_to_bottom", "expected_position"),
     [(True, 1.0), (False, 0.0)],
 )
+@patch("ardupilot_methodic_configurator.frontend_tkinter_parameter_editor_table.is_macos_sequoia_or_older", new=lambda: False)
 def test_apply_scroll_position_moves_canvas(
     parameter_editor_table: ParameterEditorTable, scroll_to_bottom: bool, expected_position: float
 ) -> None:
@@ -1990,6 +1992,9 @@ class TestUserParameterEditingWorkflows:
         assert readonly_label is not None
         assert forced_entry is not None
 
+    @patch(
+        "ardupilot_methodic_configurator.frontend_tkinter_parameter_editor_table.is_macos_sequoia_or_older", new=lambda: False
+    )
     def test_user_experiences_smooth_table_navigation_and_scrolling(
         self, parameter_editor_table: ParameterEditorTable
     ) -> None:
@@ -2136,6 +2141,9 @@ class TestUIErrorInfoHandling:
             tooltip_call_args = mock_tooltip.call_args[0]
             assert "Add a parameter to the test_file.param file" in tooltip_call_args[1]
 
+    @patch(
+        "ardupilot_methodic_configurator.frontend_tkinter_parameter_editor_table.is_macos_sequoia_or_older", new=lambda: False
+    )
     def test_update_table_yields_to_event_loop_every_twenty_rows(self, parameter_editor_table) -> None:
         """
         Table update yields to the event loop periodically during large renders.

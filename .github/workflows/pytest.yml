@@ -1,42 +1,19 @@
-name: Pytest
-
-# https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#packaging-workflow-data-as-artifacts
-
+name: Verify macOS tests on fork
 on:
-  pull_request:
-    paths:
-      - '**/*.py'        # Watch for changes in any Python files
-      - 'pyproject.toml'  # Watch for changes in the pyproject.toml file
-      - '.github/workflows/pytest.yml'
   push:
-    branches:
-      - master           # Only run on push to master branch
-    paths:
-      - '**/*.py'        # Watch for changes in any Python files
-      - 'pyproject.toml'  # Watch for changes in the pyproject.toml file
-      - '.github/workflows/pytest.yml'
-  workflow_dispatch:
+    branches: [ci/verify-macos-tests]
 
 permissions:
   contents: read
 
 jobs:
   pytest:
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && !github.event.pull_request) || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}
-          - windows-latest
-          - macos-15
-          - macos-26
-        python-version: ["3.15.2"]  # to make sure the latest AMC supported python version does not break
-        include:
-          - os: ${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}
-            python-version: "3.11"  # to make sure the minimum AMC supported python version does not break
-            # this is also the version used to report test coverage, other versions do not report coverage
+        os: [macos-15, macos-26]
+        python-version: ["3.15.2"]
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -46,6 +23,8 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 01aba86b389886d7d9f2a38ed315cfaa3496089a
 
       - name: Set up Python on macOS
         if: startsWith(matrix.os, 'macos-')
@@ -213,208 +192,3 @@ jobs:
             uv run pytest "${pytest_timeout_args[@]}" --cov=ardupilot_methodic_configurator --cov-report=xml:tests/coverage.xml --md=tests/results-${{ matrix.python-version }}.md --junit-xml=tests/results-junit.xml -m "not sitl"
           fi
 
-      - name: Fix coverage paths
-        shell: python
-        run: |
-          import re, pathlib
-          p = pathlib.Path("tests/coverage.xml")
-          content = p.read_text(encoding="utf-8")
-          # Normalise package name
-          content = content.replace('<package name="." ', '<package name="ardupilot_methodic_configurator" ')
-          # Normalise source element
-          content = re.sub(r"<source>.*?</source>", "<source>.</source>", content, flags=re.DOTALL)
-          # Normalise filenames: strip any OS-specific absolute/relative prefix
-          # before the package directory so all legs emit the same relative path
-          # (e.g. ardupilot_methodic_configurator/foo.py).
-          # If the marker is absent the filename is left unchanged.
-          marker = "ardupilot_methodic_configurator/"
-          def fix_filename(m):
-              raw = m.group(1).replace("\\", "/")
-              # Find the LAST occurrence so repeated markers are collapsed too
-              idx = raw.rfind(marker)
-              if idx != -1:
-                  raw = raw[idx:]
-              return f'filename="{raw}"'
-          content = re.sub(r'filename="([^"]+)"', fix_filename, content)
-          p.write_text(content, encoding="utf-8")
-
-      - name: Display test results as GitHub job summary
-        run: cat tests/results-${{ matrix.python-version }}.md >> $GITHUB_STEP_SUMMARY
-        shell: bash
-        # Use always() to always run this step to publish test results when there are test failures
-        if: ${{ always() }}
-
-      - name: Upload coverage xml report
-        # Use always() to always run this step to publish test results when there are test failures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-            name: coverage-${{ matrix.os }}-${{ matrix.python-version }}-xml
-            path: tests/*.xml
-            retention-days: 1
-
-      - name: Upload coverage report
-        # Use always() to always run this step to publish test results when there are test failures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-            name: coverage-${{ matrix.os }}-${{ matrix.python-version }}
-            path: .coverage
-            include-hidden-files: true
-            retention-days: 1
-
-      - name: Upload coverage to Coveralls (parallel)
-        # https://docs.coveralls.io/parallel-builds
-        if: always() && github.repository == 'ArduPilot/MethodicConfigurator' && !startsWith(matrix.os, 'macos-')
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          parallel: true
-          flag-name: run-${{ matrix.os }}-py${{ matrix.python-version }}
-          files: tests/coverage.xml
-
-  upload_coverage_to_coveralls:
-    if: always() && github.repository == 'ArduPilot/MethodicConfigurator'
-    runs-on: ${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}
-    needs: pytest
-
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-
-      - name: Close Coveralls parallel build
-        # https://docs.coveralls.io/parallel-builds
-        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 # v2.3.8
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          parallel-finished: true
-          carryforward: "run-${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}-py3.11,run-${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}-py3.15.2,run-windows-latest-py3.15.2"
-
-      # TODO: create a badge that presents the result of the Upload coverage xml report step
-
-  publish-test-results:
-    if: always()
-    name: "Publish Tests Results"
-    runs-on: ${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}
-    needs: pytest  # This will ensure this job runs after 'pytest'
-    permissions:
-      checks: write
-
-      # only needed unless run with comment_mode: off
-      pull-requests: write
-
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download Artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: artifacts
-
-      - name: Publish Test Results
-        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
-        if: always()
-        id: test-results
-        with:
-          files: "artifacts/**/results-junit.xml"
-
-      - name: Set badge color
-        if: always()
-        shell: bash
-        run: |
-          case ${{ fromJSON( steps.test-results.outputs.json ).conclusion }} in
-            success)
-              echo "BADGE_COLOR=31c653" >> $GITHUB_ENV
-              ;;
-            failure)
-              echo "BADGE_COLOR=800000" >> $GITHUB_ENV
-              ;;
-            neutral)
-              echo "BADGE_COLOR=696969" >> $GITHUB_ENV
-              ;;
-          esac
-
-      - name: Create badge
-        if: always()
-        uses: emibcn/badge-action@f9150fde070fcca0c4e832437611b44838fcd325
-        with:
-          label: Tests
-          status: '${{ fromJSON( steps.test-results.outputs.json ).formatted.stats.tests }} tests, ${{ fromJSON( steps.test-results.outputs.json ).formatted.stats.runs }} runs: ${{ fromJSON( steps.test-results.outputs.json ).conclusion }}'
-          color: ${{ env.BADGE_COLOR }}
-          path: badge.svg
-
-      - name: Upload badge to Gist
-        # Upload only for master branch
-        if: >
-          always() && (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'master' ||
-          github.event_name != 'workflow_run' && github.ref == 'refs/heads/master')
-        uses: andymckay/append-gist-action@ab30bf28df67017c7ad696500b218558c7c04db3
-        with:
-          token: ${{ secrets.GIST_TOKEN }}
-          gistURL: https://gist.githubusercontent.com/amilcarlucas/81b511dc0ff92b8072613d1cd100832e
-          file: badge.svg
-
-      - name: Download coverage report
-        if: needs.pytest.result != 'skipped'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: coverage-${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}-3.11
-
-      # https://docs.astral.sh/uv/guides/integration/github/
-      - name: Install uv and set the Python version
-        if: needs.pytest.result != 'skipped'
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: '3.11'  # Match with the coverage report Python version
-          activate-environment: true
-          enable-cache: true
-          cache-dependency-glob: "pyproject.toml"
-
-      - name: Install coverage
-        if: needs.pytest.result != 'skipped'
-        run: uv pip install ".[dev]"
-
-      - name: Check coverage
-        if: needs.pytest.result != 'skipped'
-        shell: bash
-        run: |
-          # Check if pytest job failed
-          if [ "${{ needs.pytest.result }}" == "failure" ]; then
-            echo "Pytest failed - failing coverage check"
-            exit 1
-          fi
-          coverage report --fail-under=89
-
-  add_coverage_to_pullrequest:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (success() || failure())
-    runs-on: ${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}
-    needs: pytest  # This will ensure this job runs after 'pytest'
-    permissions:
-      contents: read
-      pull-requests: write
-
-    steps:
-      - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
-        with:
-          egress-policy: audit
-
-      - name: Download coverage xml report
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: coverage-${{ vars.UBUNTU_RUNNER || 'ubuntu-latest' }}-3.11-xml
-
-      - name: Get Cover
-        uses: orgoro/coverage@71cf993a407154ad9d8dd027c88a374b0ed002a9 # v3.3
-        with:
-            coverageFile: coverage.xml
-            token: ${{ secrets.GITHUB_TOKEN }}
-            thresholdAll: 0.89
